@@ -294,8 +294,8 @@ def send_email(settings, m):
     mail["Subject"] = f"Your commuter ticket, {m['subject']}"
     mail.set_content(m["body"])
     lines = re.sub(r"https?://\S+", lambda link: f'<a href="{link[0]}">{link[0]}</a>', html.escape(m["body"]))
-    mail.add_alternative(f"""<div style="max-width:560px;font:16px/1.55 Arial,sans-serif;color:#141d30;border:1px solid #dce1e9">
-        <div style="background:#141d30;color:#ffc21a;padding:16px 24px;font-size:26px;font-weight:bold">{BRAND[0]}</div>
+    mail.add_alternative(f"""<div style="max-width:560px;font:16px/1.55 Arial,sans-serif;color:#1d2939;border:1px solid #d0d5dd">
+        <div style="background:#eff8ff;color:#1570cd;padding:16px 24px;font-size:26px;font-weight:bold">{BRAND[0]}</div>
         <div style="padding:22px 24px">{lines.replace(chr(10), "<br>")}</div></div>""", subtype="html")
     with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=15) as gmail:
         gmail.login(sender, password.replace(" ", ""))
