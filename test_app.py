@@ -96,7 +96,7 @@ def test_email_has_every_field():
     o = buy()
     body = o["messages"][0]["body"]
     day = today()
-    assert body.startswith("Dear Customer,\n\nWarm regards from Kavindu Lakshan!\n")
+    assert body.startswith("Dear Customer,\n\nWarm regards from Peeli!\n")
     assert f"from HUNUPITIYA to KELANIYA on {day:%m/%d/%Y}." in body
     assert f"Ref No: {o['ref']}\nTicket ID: {o['tickets'][0]['id']}\nType: Outbound / 3rd Class / Adult\n" in body
     assert f"#ticket={o['tickets'][0]['id']}&key={o['key']}" in body and "Not valid for travel" in body
@@ -114,6 +114,7 @@ def test_online_site_has_no_test_tools(monkeypatch):
     assert c.post("/api/demo/clock", json={"minutes": 5}).status_code == 404
     assert c.post("/api/gate/scan", json={"qr": o["tickets"][0]["qr"], "station": "Hunupitiya", "direction": "in"}).status_code == 404
     assert c.get("/api/basic-data").json()["tools"] is False
+    assert c.get("/api/basic-data").json()["sms"] is False  # SMS is only offered when it can be sent
     assert "https://my-demo.vercel.app/#ticket=" in buy()["messages"][0]["body"]
 
 

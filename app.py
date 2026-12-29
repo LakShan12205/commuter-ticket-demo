@@ -31,6 +31,7 @@ POSTGRES_URL = os.environ.get("DATABASE_URL" if ONLINE else "TICKET_DEMO_POSTGRE
 if ONLINE and not POSTGRES_URL:
     raise RuntimeError("Connect a Postgres database to this Vercel project (DATABASE_URL is missing)")
 SMS_SETTINGS = HERE / "sms.env"
+SMS_NAMES = ("SMS_PHONE_URL", "SMS_USERNAME", "SMS_PASSWORD")
 EMAIL_SETTINGS = HERE / "email.env"
 SL_TIME = timezone(timedelta(hours=5, minutes=30))
 
@@ -51,7 +52,7 @@ STATIONS = {
 }
 RATE = {"3rd Class": 2.5, "2nd Class": 5.0}  # sample rupees per km
 
-BRAND = ("Kavindu Lakshan", "කවිඳු ලක්ෂාන්", "கவிந்து லக்ஷான்")
+BRAND = ("Peeli", "පීලි", "பீலி")
 
 # English value -> (Sinhala, Tamil)
 WORDS = {
@@ -293,8 +294,9 @@ def send_email(settings, m):
     mail["Subject"] = f"Your commuter ticket, {m['subject']}"
     mail.set_content(m["body"])
     lines = re.sub(r"https?://\S+", lambda link: f'<a href="{link[0]}">{link[0]}</a>', html.escape(m["body"]))
-    mail.add_alternative('<div style="font:15px/1.5 Arial,sans-serif;color:#1d2733">'
-                         + lines.replace("\n", "<br>") + "</div>", subtype="html")
+    mail.add_alternative(f"""<div style="max-width:560px;font:16px/1.55 Arial,sans-serif;color:#141d30;border:1px solid #dce1e9">
+        <div style="background:#141d30;color:#ffc21a;padding:16px 24px;font-size:26px;font-weight:bold">{BRAND[0]}</div>
+        <div style="padding:22px 24px">{lines.replace(chr(10), "<br>")}</div></div>""", subtype="html")
     with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=15) as gmail:
         gmail.login(sender, password.replace(" ", ""))
         gmail.send_message(mail, to_addrs=[m["recipient"]])
@@ -306,7 +308,7 @@ def deliver(order_ref):
     Runs after the booking is saved, so a sending problem can never undo a booking.
     """
     for channel, settings, send in (
-            ("sms", read_settings(SMS_SETTINGS, ("SMS_PHONE_URL", "SMS_USERNAME", "SMS_PASSWORD")), send_sms),
+            ("sms", read_settings(SMS_SETTINGS, SMS_NAMES), send_sms),
             ("email", read_settings(EMAIL_SETTINGS, ("GMAIL_ADDRESS", "GMAIL_APP_PASSWORD")), send_email)):
         if not settings:
             continue
@@ -351,7 +353,7 @@ def save_messages(con, o, kind, base_url, at):
         more = f" and {len(tickets) - 1} more" if len(tickets) > 1 else ""
         body = (f"Train ticket booking, {o['origin']} to {o['destination']}, {day}. "
                 f"Order {o['ref']}. Ticket {tickets[0]['id']}{more}. "
-                "Practice project, not valid for travel.")
+                "Preview release, not valid for travel.")
         add_message(con, o, "sms", kind, o["mobile"], body, at)
     if o["email"]:
         save_email(con, o, kind, base_url, at)
@@ -379,7 +381,7 @@ def save_email(con, o, kind, base_url, at):
         f"Ref No: {o['ref']}", *lines,
         "Please, proceed to the Railway Station on time and be prepared to produce the ticket for verification purposes.", "",
         f"Thank you for choosing {BRAND[0]}.", f"{BRAND[0]} Ticketing System", at.strftime("%d-%b-%Y"), "",
-        "Practice project. Not valid for travel."])
+        "Preview release. Not valid for travel."])
     add_message(con, o, "email", kind, o["email"], body, at)
 
 
@@ -455,7 +457,8 @@ def basic_data():
                 "today": now(con).date().isoformat(),
                 "lastDay": (now(con).date() + timedelta(days=BOOK_AHEAD_DAYS)).isoformat(),
                 "maxPassengers": MAX_PASSENGERS, "refundPercent": REFUND_PERCENT,
-                "time": now(con).isoformat(), "tools": not ONLINE, "brand": BRAND, "words": WORDS}
+                "time": now(con).isoformat(), "tools": not ONLINE, "brand": BRAND,
+                "sms": not ONLINE or bool(read_settings(SMS_SETTINGS, SMS_NAMES)), "words": WORDS}
 
 
 @app.post("/api/quote")
