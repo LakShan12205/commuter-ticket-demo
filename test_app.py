@@ -1,3 +1,4 @@
+from pathlib import Path
 import os
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
@@ -96,10 +97,11 @@ def test_email_has_every_field():
     o = buy()
     body = o["messages"][0]["body"]
     day = today()
-    assert body.startswith("Dear Customer,\n\nWarm regards from Peeli!\n")
+    assert body.startswith("Dear Customer,\n\nWarm regards from Sri Lanka Railways!\n")
     assert f"from HUNUPITIYA to KELANIYA on {day:%m/%d/%Y}." in body
     assert f"Ref No: {o['ref']}\nTicket ID: {o['tickets'][0]['id']}\nType: Outbound / 3rd Class / Adult\n" in body
-    assert f"#ticket={o['tickets'][0]['id']}&key={o['key']}" in body and "Not valid for travel" in body
+    assert f"#ticket={o['tickets'][0]['id']}&key={o['key']}" in body
+    assert "Sample ticket. For demonstration only." not in body
 
 
 def test_pdf_words_exist_for_every_choice():
@@ -262,7 +264,7 @@ def test_sms_only_or_both():
     o = buy(email=None, mobile="077 123 4567")
     [sms] = o["messages"]
     assert (sms["channel"], sms["recipient"]) == ("sms", "+94771234567")
-    assert o["tickets"][0]["id"] in sms["body"] and "not valid for travel" in sms["body"]
+    assert o["tickets"][0]["id"] in sms["body"] and "Sample ticket. For demonstration only." not in sms["body"]
     assert o["key"] not in sms["body"]
     both = buy(mobile="0771234567")
     assert [x["channel"] for x in both["messages"]] == ["sms", "email"]
@@ -357,7 +359,8 @@ def test_pay_now_sends_one_email_with_links(gmail):
     paid = pay(o).json()
     assert to == ["first@example.com"] and gmail.login == ("sender@example.com", "aaaabbbbccccdddd")
     page = mail.get_body(("html",)).get_content()
-    assert all(f"#ticket={t['id']}&amp;key={o['key']}\">" in page for t in paid["tickets"]) and "Not valid for travel" in page
+    assert all(f"#ticket={t['id']}&amp;key={o['key']}\">" in page for t in paid["tickets"])
+    assert "Sample ticket. For demonstration only." not in page
     assert paid["messages"][0]["status"] == "sent"
 
 
@@ -379,3 +382,30 @@ def test_daily_email_limit_and_vercel_settings(gmail, monkeypatch):
     monkeypatch.setattr(m, "MAX_EMAILS_PER_DAY", 2)
     states = [buy(email=f"limit{i}@example.com")["messages"][0]["status"] for i in range(3)]
     assert states == ["sent", "sent", "saved"] and gmail.login == ("online@example.com", "eeeeffff")
+
+
+def test_ticket_page_and_pdf_have_no_sample_notice():
+    page = (Path(__file__).parent / "index.html").read_text(encoding="utf-8")
+    assert "Sample ticket. For demonstration only." not in page
+    assert "Tickets are samples only." not in page
+    assert "Demonstration system." not in page
+
+
+def test_ticket_and_qr_format_matches_test_01_and_test_02():
+    import re
+    o = buy()
+    t = o["tickets"][0]
+    assert re.fullmatch(r"TKCMWEB1226[A-Z0-9]{8}", t["id"])
+    assert re.fullmatch(r"[0-9a-f]{224}", t["qr"])
+    assert t["qrImage"]["size"] == 81  # QR version 16, error correction H
+    assert t["qr"][:32] == "12b34a07dfb5b2db9ab9efd29bbe2f51"
+    assert t["qr"][128:] == (
+        "ef162f48b46ae866f4c8e853014a243b43cf4ccdb36f4a62f9f9a4b7bfce16834742187f9d7c529c94bc1b5844318dc1")
+    other = buy()["tickets"][0]
+    assert other["qr"][:32] == t["qr"][:32] and other["qr"][128:] == t["qr"][128:]
+    assert other["qr"][32:128] != t["qr"][32:128]  # 48-byte middle differs per ticket
+    skip(30)
+    bad = t["qr"][:40] + ("0" if t["qr"][40] != "0" else "1") + t["qr"][41:]
+    assert gate(o, "Hunupitiya", "in", qr=bad)["message"] == "QR code is not genuine"
+    assert gate(o, "Hunupitiya", "in")["allowed"]
+    assert gate(o, "Kelaniya", "out")["allowed"]

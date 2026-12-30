@@ -116,7 +116,7 @@ input[type=radio],input[type=checkbox]{width:17px;height:17px;margin:0;accent-co
 .kind b{display:block;font-weight:600;line-height:1.35}.kind small{display:block;font-size:14px;line-height:1.35;color:var(--soft)}.kind small.out{color:var(--blue)}
 .cls{display:flex;align-items:center;gap:12px;border:dashed var(--line);border-width:1px 0;margin-top:16px;padding:16px 0}.cls svg{width:20px;color:var(--soft)}.cls small{display:block;font-size:14px;color:var(--soft)}.cls b{font-weight:600;color:#344054}.cls>div+div{border-left:1px solid var(--line);padding-left:12px}
 .qr{text-align:center;padding-top:20px}.qr>b{font-weight:600}.qr svg{display:block;width:100%}.qrbox{position:relative;width:200px;margin:8px auto}.dim svg{opacity:.12}.qrbox em{position:absolute;inset:0;display:grid;place-items:center;font-style:normal;font-weight:700;font-size:18px}
-.qr .main{margin-top:14px}
+.qr .main{margin-top:14px}.qr .small{text-wrap:balance}
 .price{padding-top:20px;font-size:14px;color:var(--soft)}.price b{display:block;font-size:20px;font-weight:600;color:var(--ink)}.price i{font-style:normal;font-size:14px}
 .acts{max-width:420px;margin:20px auto 0;text-align:center}
 @media(max-width:480px){.status{font-size:15px;padding-inline:10px;column-gap:8px}}
@@ -158,7 +158,7 @@ dialog h2{font-size:21px;font-weight:600;text-align:center}
 <footer><div class="cols"><div><p class="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#2e90fa"/><g fill="none" stroke-linejoin="round"><path d="M11.500 26V9.500H17a4.750 4.750 0 0 1 0 9.500h-5.500" stroke="#fff" stroke-width="6"/><path d="M11.500 26V9.500H17a4.750 4.750 0 0 1 0 9.500h-5.500" stroke="#2e90fa" stroke-width="2"/></g></svg><span>peeli</span></p><p style="max-width:30em">Book commuter train tickets online, get your QR e-ticket by email, and skip the ticket queue.</p></div>
   <div><h2>Services</h2><button data-go="book">Commuter tickets</button><button data-go="list">My tickets</button><button data-go="rules" data-to="refunds">Refunds</button></div>
   <div><h2>Support</h2><button data-go="rules">Ticket rules</button><button data-go="list" data-to="resend-card">Resend tickets</button></div></div>
-  <p class="end">Preview release. Tickets are not valid for travel yet.</p></footer>
+  </footer>
 <button id="top" data-top hidden aria-label="Back to top"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 16V8M8.500 11.500 12 8l3.500 3.500"/></svg></button>
 <dialog id="pop"></dialog>
 <aside id="tools" aria-label="Test tools">
@@ -264,7 +264,7 @@ const SCREENS = {
     <button class="field" id="pick-travel" data-cal="travel_date"><span>Departure</span><b>${dash(trip.travel_date)}</b></button>
     <div class="field" role="group" aria-label="Return"><span>Return</span><div class="back"><label for="back-no"><input type="radio" name="back" id="back-no" value="" ${round?'':'checked'}>No</label><label for="back-yes"><input type="radio" name="back" id="back-yes" value="1" ${round?'checked':''}>Yes</label>${round ? `<button id="pick-return" data-cal="return_date" aria-label="Return date ${fmt(trip.return_date)}">${dash(trip.return_date)}</button>` : ''}</div></div>
     <button class="field" id="pick-people" data-people><span>Passengers &amp; Class</span><b class="${chosen?'':'empty'}">${chosen ? `${people(trip)}, ${esc(trip.travel_class)}` : 'Select passenger &amp; class'}</b></button></div>
-    ${err()}<button class="main" id="search" data-do="search" ${busy?'disabled':''}>Search</button><p class="small">Please note that e-tickets issued for commuter trains are not valid for use on intercity trains.</p></div></section>`,
+    ${err()}<button class="main" id="search" data-do="search" ${busy?'disabled':''}>Search</button></div></section>`,
 
   pay: () => `${steps(1)}<div class="page pay"><h1>Payment Details</h1><p>Select your payment method here and check ticket summary</p><div class="halves">
     <section class="box"><h2>Payment Methods</h2><div><label class="check" for="card"><input type="radio" id="card" name="method" checked>Credit Card or Debit Card</label><hr>
@@ -295,7 +295,7 @@ const SCREENS = {
     return `<div class="page wide"><article class="ticket"><div class="status ${s.css}">${t.countdownTo ? '<span id="left"></span><div class="track"><i id="fill"></i></div>' : (s.css==='ok' ? svg('<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>') : '') + esc(s.text(t))}</div>
     <div class="info"><div class="kind"><i>${ICON.ticket}</i><div><b>Commuter tickets</b><small>${fmt(t.travelDate)}</small><small class="out">${esc(t.trip)}</small></div></div>${leg(t.from, t.to)}
     <div class="cls">${ICON.train}<div><small>Class</small><b>${esc(t.travelClass)}</b></div><div><small>Passenger Type</small><b>${esc(t.passenger)}</b></div></div><div class="price">Total Price<b><i>LKR</i> Rs. ${t.price}.00</b></div></div>
-    <div class="qr"><b>${esc(t.passenger)} ticket</b><div class="qrbox ${usable?'':'dim'}"><svg viewBox="0 0 ${t.qrImage.size} ${t.qrImage.size}" role="img" aria-label="Ticket QR code" shape-rendering="crispEdges"><path d="${esc(t.qrImage.path)}"/></svg>${usable?'':`<em>${s.qr}</em>`}</div><p class="small">${esc(t.id)}</p><p class="small">Preview, not valid for travel</p><button class="main" id="save" data-do="pdf" ${usable&&!busy?'':'disabled'}>${!usable?'Download when valid':busy?'Please wait...':'Download E-Ticket'}</button></div></article>
+    <div class="qr"><b>${esc(t.passenger)} ticket</b><div class="qrbox ${usable?'':'dim'}"><svg viewBox="0 0 ${t.qrImage.size} ${t.qrImage.size}" role="img" aria-label="Ticket QR code" shape-rendering="crispEdges"><path d="${esc(t.qrImage.path)}"/></svg>${usable?'':`<em>${s.qr}</em>`}</div><p class="small">${esc(t.id)}</p><button class="main" id="save" data-do="pdf" ${usable&&!busy?'':'disabled'}>${!usable?'Download when valid':busy?'Please wait...':'Download E-Ticket'}</button></div></article>
     <div class="acts stack">${err()}${t.refundable ? `<button class="line" id="refund" data-do="refund" ${busy?'disabled':''}>${confirmRefund?`Confirm refund of ${rs(t.refundAmount)}`:`Refund ${base.refundPercent}% of ticket`}</button>` : ['Inactive','Active'].includes(t.status) ? '<p class="small">Refunds closed the day before travel.</p>' : ''}<button class="line" id="back" data-go="list">Back to my tickets</button></div></div>`;
   }
 };
@@ -342,6 +342,8 @@ const SHAPES = {
   route: 'M7.500 5a2.500 2.500 0 1 1-5 0a2.500 2.500 0 1 1 5 0zM21.500 19a2.500 2.500 0 1 1-5 0a2.500 2.500 0 1 1 5 0zM7.500 5H14a3.500 3.500 0 0 1 0 7h-4a3.500 3.500 0 0 0 0 7h6.500'
 };
 const FONT = '"Geist","Yaldevi","Anek Tamil",system-ui,sans-serif';
+// The PDF logo. Without logo.png the P mark is drawn.
+const logoImg = new Image(); logoImg.src = '/logo.png';
 function drawTicket(t) {
   const INK = '#1d2939', NAVY = '#00214a', BLUE = '#2e90fa', GREY = '#d0d5dd';
   const c = document.createElement('canvas'), k = 3; c.width = 794 * k; c.height = 1123 * k;
@@ -354,12 +356,18 @@ function drawTicket(t) {
   const three = (value, label, x, y, size, align) => { text(label, x, y, size, INK, 600, align); base.words[value].forEach((w, i) => text(w, x, y + 21 + i * 21, 15, '#5b6472', 400, align)); };
   fill('#fff', 0, 0, 794, 1123);
   fill(NAVY, 20, 20, 754, 84);
-  g.fillStyle = '#fff'; box(48, 40, 44, 44, 11); g.fill();
-  g.save(); g.translate(48, 40); g.scale(44/32, 44/32); g.lineJoin = 'round';
-  const mark = new Path2D('M11.5 26V9.5H17a4.75 4.75 0 0 1 0 9.5h-5.5');
-  g.strokeStyle = BLUE; g.lineWidth = 6; g.stroke(mark); g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke(mark); g.restore();
-  text(base.brand[0], 106, 57, 16, '#fff', 600);
-  text(base.brand[2], 134 + text(base.brand[1], 106, 80, 15, '#fff', 600), 80, 15, '#fff', 600);
+  if (logoImg.naturalWidth) {
+    // Only the rounded tile inside logo.png: left, top, width, height in the picture, then on the page.
+    g.save(); box(48, 32, 60, 60, 15); g.clip(); g.imageSmoothingQuality = 'high';
+    g.drawImage(logoImg, 92, 72, 1094, 1068, 48, 32, 60, 60); g.restore();
+  } else {
+    g.fillStyle = '#fff'; box(48, 40, 44, 44, 11); g.fill();
+    g.save(); g.translate(48, 40); g.scale(44/32, 44/32); g.lineJoin = 'round';
+    const mark = new Path2D('M11.5 26V9.5H17a4.75 4.75 0 0 1 0 9.5h-5.5');
+    g.strokeStyle = BLUE; g.lineWidth = 6; g.stroke(mark); g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke(mark); g.restore();
+  }
+  text(base.brand[0], 122, 57, 16, '#fff', 600);
+  text(base.brand[2], 150 + text(base.brand[1], 122, 80, 15, '#fff', 600), 80, 15, '#fff', 600);
   fill(GREY, 62, 131, 670, 9); g.strokeStyle = GREY; g.lineWidth = 3;
   for (const x of [62, 732]) { g.beginPath(); g.arc(x, 135.5, 8.5, 0, 7); g.fillStyle = '#fff'; g.fill(); g.stroke(); }
   three(t.from, t.from.toUpperCase(), 48, 176, 17, 'left'); three(t.to, t.to.toUpperCase(), 746, 176, 17, 'right');
@@ -373,9 +381,8 @@ function drawTicket(t) {
   // Whole pixels for each square keep the QR code sharp.
   const cell = Math.floor(198 * k / t.qrImage.size) / k;
   g.save(); g.translate(557, 290); g.scale(cell, cell); g.fillStyle = '#000'; g.fill(new Path2D(t.qrImage.path)); g.restore();
-  text('Please note that this e-ticket is not valid for use on intercity trains.', 48, 525, 15, '#f04438', 600);
   fill(GREY, 20, 543, 754, 48);
-  text(`Ticket ID: ${t.id}`, 48, 572, 15, '#465060', 600); text('Preview ticket. Not valid for travel.', 746, 572, 15, '#465060', 600, 'right');
+  text(`Ticket ID: ${t.id}`, 48, 572, 15, '#465060', 600);
   g.strokeStyle = '#d3d8e0'; g.lineWidth = 1; g.strokeRect(20.5, 20.5, 753, 570);
   return c;
 }
@@ -446,6 +453,7 @@ const DO = {
     // Load the letters first, or the PDF would be drawn in a fallback font. Without internet it still works.
     const all = Object.values(base.words).flat().join('') + base.brand.join('');
     await Promise.race([Promise.allSettled([400, 500, 600, 700].map(w => document.fonts.load(`${w} 16px ${FONT}`, all + 'Aa0'))), new Promise(done => setTimeout(done, 2500))]);
+    await logoImg.decode().catch(() => {});
     const a = document.createElement('a');
     a.href = URL.createObjectURL(ticketPdf(ticket)); a.download = `E-Ticket-${ticket.id}.pdf`;
     document.body.append(a); a.click(); a.remove();

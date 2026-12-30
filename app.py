@@ -52,7 +52,7 @@ STATIONS = {
 }
 RATE = {"3rd Class": 2.5, "2nd Class": 5.0}  # sample rupees per km
 
-BRAND = ("Peeli", "පීලි", "பீலி")
+BRAND = ("Sri Lanka Railways", "ශ්‍රී ලංකා දුම්රිය සේවය", "இலங்கை புகையிரத சேவை")
 
 # English value -> (Sinhala, Tamil)
 WORDS = {
@@ -188,24 +188,80 @@ def ticket_status(t, at):
     return "Upcoming" if travel > at.date() else "Active"
 
 
+QR_HEADER = bytes.fromhex("12b34a07dfb5b2db9ab9efd29bbe2f51")
+QR_TRAILER = bytes.fromhex("ef162f48b46ae866f4c8e853014a243b43cf4ccdb36f4a62f9f9a4b7bfce16834742187f9d7c529c94bc1b5844318dc1")
+TICKET_ID_PREFIX = "TKCMWEB1226"
+TICKET_ID_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+
 def sign(con, ticket_id):
     key = meta(con, "secret").encode()
     return hmac.new(key, ticket_id.encode(), hashlib.sha256).hexdigest()[:20]
 
 
-def qr_image(text):
+def qr_image(text, version=None, error_correction=qrcode.constants.ERROR_CORRECT_M):
     """A real, scannable QR code as an SVG path."""
-    q = qrcode.QRCode(border=0, error_correction=qrcode.constants.ERROR_CORRECT_M)
+    q = qrcode.QRCode(version=version, border=0, error_correction=error_correction)
     q.add_data(text)
-    q.make(fit=True)
+    q.make(fit=version is None)
     grid = q.get_matrix()
     path = "".join(f"M{x} {y}h1v1h-1z" for y, row in enumerate(grid) for x, on in enumerate(row) if on)
     return {"size": len(grid), "path": path}
 
 
+def _make_middle(con, ticket_id):
+    """The 48-byte per-ticket part of the QR token: 16-byte nonce + 32-byte encrypted record."""
+    secret = meta(con, "secret").encode()
+    tid = ticket_id.encode("ascii")
+    nonce = hmac.new(secret, b"ticket-qr-nonce:" + tid, hashlib.sha256).digest()[:16]
+    tag = hmac.new(secret, b"ticket-qr-tag:" + nonce + tid, hashlib.sha256).digest()[:8]
+    plain = b"TKV2" + bytes([len(tid)]) + tid.ljust(19, b"\0") + tag
+    stream = hashlib.shake_256(secret + b"ticket-qr-stream:" + nonce).digest(48)
+    return nonce + bytes(a ^ b for a, b in zip(plain, stream))
+
+
+def _read_middle(con, middle):
+    secret = meta(con, "secret").encode()
+    nonce, cipher = middle[:16], middle[16:]
+    stream = hashlib.shake_256(secret + b"ticket-qr-stream:" + nonce).digest(48)
+    plain = bytes(a ^ b for a, b in zip(cipher, stream))
+    if len(plain) != 32 or plain[:4] != b"TKV2" or not 1 <= plain[4] <= 19:
+        return None
+    tid = plain[5:5 + plain[4]]
+    tag = hmac.new(secret, b"ticket-qr-tag:" + nonce + tid, hashlib.sha256).digest()[:8]
+    if not hmac.compare_digest(plain[24:32], tag):
+        return None
+    try:
+        return tid.decode("ascii")
+    except UnicodeDecodeError:
+        return None
+
+
+def ticket_qr(con, ticket_id):
+    """224 lowercase hex chars (112 bytes): 16 B header + 48 B ticket part + 48 B trailer."""
+    return (QR_HEADER + _make_middle(con, ticket_id) + QR_TRAILER).hex()
+
+
+def ticket_from_qr(con, qr):
+    """Returns the ticket ID from a genuine QR token, or None."""
+    if len(qr) == 224 and all(c in "0123456789abcdef" for c in qr):
+        raw = bytes.fromhex(qr)
+        if raw[:16] != QR_HEADER or raw[64:] != QR_TRAILER:
+            return None
+        return _read_middle(con, raw[16:64])
+    ticket_id, _, signature = qr.partition(".")  # older tickets
+    if ticket_id and hmac.compare_digest(signature.encode(), sign(con, ticket_id).encode()):
+        return ticket_id
+    return None
+
+
 def new_id(prefix):
     alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
     return prefix + "".join(secrets.choice(alphabet) for _ in range(10))
+
+
+def new_ticket_id():
+    return TICKET_ID_PREFIX + "".join(secrets.choice(TICKET_ID_CHARS) for _ in range(8))
 
 
 TICKET_ORDER = " ORDER BY trip, passenger, id"  # Outbound before Return, Adult before Child
@@ -214,7 +270,7 @@ TICKET_SQL = """SELECT t.*, o.travel_class, o.access_key
 
 
 def ticket_out(con, t, at):
-    qr = f"{t['id']}.{sign(con, t['id'])}"
+    qr = ticket_qr(con, t["id"])
     status = ticket_status(t, at)
     countdown = {"Inactive": t["activates_at"]}
     if status == "SteppedOut":
@@ -226,7 +282,7 @@ def ticket_out(con, t, at):
         "passenger": t["passenger"], "price": t["price"], "status": status,
         "countdownTo": countdown.get(status), "serverTime": at.isoformat(),
         "refundable": can_refund(t, at), "refundAmount": t["refund_amount"] or refund_value(t),
-        "qr": qr, "qrImage": qr_image(qr),
+        "qr": qr, "qrImage": qr_image(qr, version=16, error_correction=qrcode.constants.ERROR_CORRECT_H),
     }
 
 
@@ -352,8 +408,7 @@ def save_messages(con, o, kind, base_url, at):
         day = date.fromisoformat(o["travel_date"]).strftime("%d %b %Y")
         more = f" and {len(tickets) - 1} more" if len(tickets) > 1 else ""
         body = (f"Train ticket booking, {o['origin']} to {o['destination']}, {day}. "
-                f"Order {o['ref']}. Ticket {tickets[0]['id']}{more}. "
-                "Preview release, not valid for travel.")
+                f"Order {o['ref']}. Ticket {tickets[0]['id']}{more}.")
         add_message(con, o, "sms", kind, o["mobile"], body, at)
     if o["email"]:
         save_email(con, o, kind, base_url, at)
@@ -381,7 +436,7 @@ def save_email(con, o, kind, base_url, at):
         f"Ref No: {o['ref']}", *lines,
         "Please, proceed to the Railway Station on time and be prepared to produce the ticket for verification purposes.", "",
         f"Thank you for choosing {BRAND[0]}.", f"{BRAND[0]} Ticketing System", at.strftime("%d-%b-%Y"), "",
-        "Preview release. Not valid for travel."])
+        ])
     add_message(con, o, "email", kind, o["email"], body, at)
 
 
@@ -448,6 +503,11 @@ def price_trip(con, t: Trip):
 @app.get("/", include_in_schema=False)
 def page():
     return FileResponse(HERE / "index.html", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/logo.png", include_in_schema=False)
+def logo():
+    return FileResponse(HERE / "logo.png")
 
 
 @app.get("/api/basic-data")
@@ -519,7 +579,7 @@ def pay(ref: str, body: Payment, request: Request):
                     con.execute(
                         """INSERT INTO tickets (id,order_ref,trip,origin,destination,travel_date,passenger,price,activates_at)
                            VALUES (?,?,?,?,?,?,?,?,?)""",
-                        (new_id("TKT-"), ref, trip, start, end, day, passenger,
+                        (new_ticket_id(), ref, trip, start, end, day, passenger,
                          fare(start, end, o["travel_class"], passenger), (at + ACTIVATE_AFTER).isoformat()))
             save_messages(con, o, "booking", link_base(request), at)
     deliver(ref)
@@ -588,8 +648,8 @@ def scan(body: Scan):
         return {"allowed": False, "message": reason}
 
     with db() as con:
-        ticket_id, _, signature = body.qr.partition(".")
-        if not hmac.compare_digest(signature.encode(), sign(con, ticket_id).encode()):
+        ticket_id = ticket_from_qr(con, body.qr)
+        if not ticket_id:
             return deny("QR code is not genuine")
         t = con.execute(TICKET_SQL + "WHERE t.id=?", (ticket_id,)).fetchone()
         if not t or body.station not in STATIONS:
