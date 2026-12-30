@@ -4,3 +4,5 @@
 __pycache__/
 .pytest_cache/
 .vercel
+test_01.png
+test_02.png
