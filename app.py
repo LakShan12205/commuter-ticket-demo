@@ -51,6 +51,8 @@ STATIONS = {
     "Ragama": 15, "Gampaha": 27, "Veyangoda": 37, "Polgahawela": 73,
 }
 RATE = {"3rd Class": 2.5, "2nd Class": 5.0}  # sample rupees per km
+# Fixed 3rd Class adult fares for routes that differ from the distance formula (either direction).
+SPECIAL_FARES = {("Maradana", "Polgahawela"): 160}
 
 BRAND = ("Sri Lanka Railways", "ශ්‍රී ලංකා දුම්රිය සේවය", "இலங்கை புகையிரத சேவை")
 
@@ -146,7 +148,8 @@ init_db()
 # ---------- business rules ----------
 def fare(origin, destination, travel_class, passenger):
     km = abs(STATIONS[origin] - STATIONS[destination])
-    adult = max(20, int(km * RATE[travel_class] // 10 * 10))
+    special = SPECIAL_FARES.get(tuple(sorted((origin, destination)))) if travel_class == "3rd Class" else None
+    adult = special if special is not None else max(20, int(km * RATE[travel_class] // 10 * 10))
     return adult if passenger == "Adult" else (adult // 2 + 9) // 10 * 10
 
 

@@ -93,6 +93,14 @@ def test_prices_and_one_ticket_per_passenger():
     assert [t["price"] for t in o["tickets"]] == [180, 180, 90] and o["total"] == 450
 
 
+def test_maradana_polgahawela_third_class_fare_is_160():
+    for origin, destination in (("Maradana", "Polgahawela"), ("Polgahawela", "Maradana")):
+        o = buy(origin=origin, destination=destination, adults=1, children=1)
+        assert [t["price"] for t in o["tickets"]] == [160, 80]
+    second = buy(origin="Maradana", destination="Polgahawela", travel_class="2nd Class")
+    assert second["tickets"][0]["price"] == 350
+
+
 def test_email_has_every_field():
     o = buy()
     body = o["messages"][0]["body"]
